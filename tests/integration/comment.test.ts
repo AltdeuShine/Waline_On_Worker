@@ -1,11 +1,12 @@
 import { env } from "cloudflare:test";
+import { signJwt } from "@/middleware/auth.js";
 import { loginAs } from "@tests/helpers/auth.js";
 import { createComment, createUser } from "@tests/helpers/factories.js";
 import { api, json } from "@tests/helpers/request.js";
 import { resetDB } from "@tests/helpers/setup.js";
 import { beforeEach, describe, expect, it } from "vitest";
 
-type TestEnv = { DB: D1Database };
+type TestEnv = { DB: D1Database; JWT_SECRET: string };
 
 let db: D1Database;
 let adminToken: string;
@@ -233,6 +234,25 @@ describe("GET /api/comment/rss", () => {
 // ─── POST /api/comment ────────────────────────────────────────────────────────
 
 describe("POST /api/comment — create comment", () => {
+	it("rejects stale credentials instead of publishing as a visitor", async () => {
+		const expired = await signJwt(
+			{ id: 1 },
+			(env as unknown as TestEnv).JWT_SECRET,
+			-1,
+		);
+		const body = { nick: "Alice", comment: "Draft", url: "/expired" };
+		for (const credentials of [
+			{ token: expired },
+			{ token: "invalid" },
+			{ params: { token: expired } },
+		]) {
+			const res = await api.post("/api/comment", { body, ...credentials });
+			expect(res.status).toBe(401);
+			expect((await json(res)).errmsg).toContain("重新登录");
+		}
+		expect(await db.prepare("SELECT id FROM wl_Comment").first()).toBeNull();
+	});
+
 	it("anonymous user can post a comment", async () => {
 		const res = await api.post("/api/comment", {
 			body: {

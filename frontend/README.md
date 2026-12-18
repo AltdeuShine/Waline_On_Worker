@@ -14,8 +14,10 @@ CSS still loads from unpkg. See vendor/README.md for the build and licenses.
   The board shows only the QQ entry. The email/password form stays hidden;
   its registration and sign-in APIs, including two-factor login, are unchanged. No email verification or automatic
   merging by email: returning QQ users keep their linked account. Other OAuth
-  providers and first-admin bootstrap are not exposed on the Pages entry. Anonymous
-  comments and existing sessions are unaffected.
+  providers and first-admin bootstrap are not exposed on the Pages entry. The board clears the profile and editor identity at JWT expiry or on an
+  authenticated 401, keeping the draft. Deploy the Worker before Pages so
+  comment creation rejects invalid credentials with 401 instead of publishing
+  as a guest. Visitors without credentials can still post text.
 - On a QQ callback mismatch only, the account page and browser console show the
   same diagnostic: QQ-01 means the browser has no pending attempt; QQ-02 means it
   has a different one. The timestamp is UTC. The other labels describe the

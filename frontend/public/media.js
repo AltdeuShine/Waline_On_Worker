@@ -1,4 +1,4 @@
-import { currentUser } from "./session.js";
+import { currentUser, sessionFetch } from "./session.js";
 
 export function checkFile(file) {
 	if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
@@ -51,7 +51,7 @@ export async function prepareImage(file, avatar = false) {
 }
 
 export async function uploadImage(blob, token) {
-	const res = await fetch("/api/media", {
+	const res = await sessionFetch("/api/media", {
 		method: "POST",
 		headers: { Authorization: "Bearer " + token, "Content-Type": blob.type },
 		body: blob,

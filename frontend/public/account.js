@@ -5,7 +5,7 @@ import {
 	clearQQAttempt,
 	describeQQMismatch,
 } from "./qq-attempt.js";
-import { currentUser, USER_KEY } from "./session.js";
+import { currentUser, sessionFetch, USER_KEY, watchSession } from "./session.js";
 
 const title = document.querySelector("#title");
 const status = document.querySelector("#status");
@@ -26,7 +26,7 @@ qq.onclick = () => {
 };
 
 async function accountRequest(path, token, options) {
-	const res = await fetch(path, {
+	const res = await sessionFetch(path, {
 		...options,
 		cache: "no-store",
 		headers: {
@@ -34,10 +34,6 @@ async function accountRequest(path, token, options) {
 			...(options?.headers || {}),
 		},
 	});
-	if (res.status === 401) {
-		if (currentUser()?.token === token) localStorage.removeItem(USER_KEY);
-		throw new Error("登录已失效，请重新登录。");
-	}
 	const json = await res.json();
 	if (!res.ok || json.errno !== 0 || !json.data?.objectId)
 		throw new Error("请求失败，请稍后重试。");
@@ -159,6 +155,7 @@ async function init() {
 	const token = callback ? result.get("token") : stored?.token;
 	if (!token) return showLogin();
 	const user = await accountRequest("/api/token", token);
+	if (!callback && currentUser()?.token !== token) return showLogin();
 	localStorage.setItem(USER_KEY, JSON.stringify({ ...user, token }));
 	if (callback) return location.replace("/");
 
@@ -200,6 +197,10 @@ async function init() {
 		}
 	};
 	profile.hidden = false;
+	watchSession((active) => {
+		if (!active) showLogin("登录已失效，请重新登录。");
+		else if (active.token !== token) location.reload();
+	});
 	profile.onsubmit = async (event) => {
 		event.preventDefault();
 		const nick = profile.elements.nick.value.trim();
@@ -226,6 +227,7 @@ async function init() {
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(changes),
 			});
+			if (currentUser()?.token !== token) return;
 			localStorage.setItem(
 				USER_KEY,
 				JSON.stringify({ ...user, ...saved, token }),

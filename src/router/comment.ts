@@ -68,6 +68,12 @@ function validateWarning(body: {
  * POST /api/comment - Create comment
  */
 commentRoutes.post("/", rateLimit("COMMENT_RATE_LIMIT"), async (c) => {
+	const userInfo = c.get("userInfo");
+	// Only an explicitly unauthenticated request may create a guest comment.
+	if (!userInfo && (c.req.header("Authorization") || c.req.query("token"))) {
+		return c.json({ errno: 1, errmsg: "登录已失效，请重新登录后再发送。" }, 401);
+	}
+
 	const body = await c.req.json();
 	const { comment, nick, mail, link, url, ua, pid, rid, at: _at } = body;
 
@@ -114,7 +120,6 @@ commentRoutes.post("/", rateLimit("COMMENT_RATE_LIMIT"), async (c) => {
 	}
 
 	const ip = c.req.header("CF-Connecting-IP") || "";
-	const userInfo = c.get("userInfo");
 
 	// Determine initial status:
 	// - comment_default_status setting: anonymous users

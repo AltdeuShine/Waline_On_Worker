@@ -21,6 +21,11 @@ describe("signJwt / verifyJwt", () => {
 		expect(await verifyJwt(token, SECRET)).toBeNull();
 	});
 
+	it("rejects a token at the exact expiry second", async () => {
+		const token = await signJwt({ id: 1 }, SECRET, 0);
+		expect(await verifyJwt(token, SECRET)).toBeNull();
+	});
+
 	it("returns null for a token with a tampered payload", async () => {
 		const token = await signJwt({ id: 1 }, SECRET);
 		const [header, , sig] = token.split(".");

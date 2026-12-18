@@ -1,8 +1,12 @@
 import { uploadCommentImage } from "./media.js";
-import { currentUser, USER_KEY } from "./session.js";
+import {
+	clearSession,
+	currentUser,
+	sessionFetch,
+	watchSession,
+} from "./session.js";
 
-function showAccount() {
-	const user = currentUser();
+function showAccount(user) {
 	document.querySelector("#board-account span").textContent = user ? (user.display_name || "个人资料") + " · 个人资料" : "QQ 登录 / 注册";
 	const avatar = document.querySelector("#board-avatar");
 	if (user?.avatar && /^https?:\/\//i.test(user.avatar)) {
@@ -14,12 +18,24 @@ function showAccount() {
 	}
 	document.querySelector("#board-logout").hidden = !user;
 }
-showAccount();
-window.addEventListener("pageshow", showAccount);
-window.addEventListener("storage", showAccount);
+watchSession(showAccount);
 document.querySelector("#board-logout").addEventListener("click", () => {
-	localStorage.removeItem(USER_KEY);
-	location.reload();
+	clearSession(currentUser()?.token);
+});
+
+// Detect revoked sessions too. A network failure should not sign anyone out.
+function verifySession() {
+	const token = currentUser()?.token;
+	if (token) {
+		sessionFetch("/api/token", {
+			cache: "no-store",
+			headers: { Authorization: `Bearer ${token}` },
+		}).catch(() => {});
+	}
+}
+verifySession();
+window.addEventListener("pageshow", (event) => {
+	if (event.persisted) verifySession();
 });
 
 const config = window.COPPERFIELD_CONFIG || {};

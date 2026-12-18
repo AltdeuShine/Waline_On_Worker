@@ -3,7 +3,7 @@ import type { Env, Variables } from "../env.js";
 
 /**
  * Non-blocking auth middleware.
- * Parses JWT from Authorization header or httpOnly cookie and attaches userInfo to context.
+ * Parses JWT from Authorization header or query string and attaches userInfo to context.
  * Does NOT reject unauthenticated requests - individual routes decide.
  */
 export const auth = createMiddleware<{
@@ -23,41 +23,36 @@ export const auth = createMiddleware<{
 	}
 	if (!token) return next();
 
-	try {
-		// Workers-compatible JWT verification
-		const jwtSecret = c.env.JWT_SECRET;
-		if (!jwtSecret) return next();
+	const jwtSecret = c.env.JWT_SECRET;
+	if (!jwtSecret) {
+		return c.json({ errno: 1, errmsg: "暂时无法验证账号。" }, 503);
+	}
+	const payload = await verifyJwt(token, jwtSecret).catch(() => null);
+	if (!payload?.id) return next();
 
-		const payload = await verifyJwt(token, jwtSecret);
-		if (!payload?.id) return next();
-
-		// Fetch user from DB
-		const user = await c.env.DB.prepare(
-			'SELECT id, display_name, email, type, url, avatar, label, github, twitter, facebook, google, weibo, qq, "2fa" FROM wl_Users WHERE id = ?',
-		)
-			.bind(payload.id)
-			.first();
-
-		if (user && user.type !== "banned") {
-			c.set("userInfo", {
-				objectId: user.id as number,
-				display_name: user.display_name as string,
-				email: user.email as string,
-				type: user.type as string,
-				url: user.url as string,
-				avatar: user.avatar as string,
-				label: user.label as string | undefined,
-				github: user.github as string | undefined,
-				twitter: user.twitter as string | undefined,
-				facebook: user.facebook as string | undefined,
-				google: user.google as string | undefined,
-				weibo: user.weibo as string | undefined,
-				qq: user.qq as string | undefined,
-				"2fa": user["2fa"] as string | undefined,
-			});
-		}
-	} catch {
-		// Invalid token - continue as anonymous
+	// Let database failures surface as 5xx, not as an expired session.
+	const user = await c.env.DB.prepare(
+		'SELECT id, display_name, email, type, url, avatar, label, github, twitter, facebook, google, weibo, qq, "2fa" FROM wl_Users WHERE id = ?',
+	)
+		.bind(payload.id)
+		.first();
+	if (user && user.type !== "banned") {
+		c.set("userInfo", {
+			objectId: user.id as number,
+			display_name: user.display_name as string,
+			email: user.email as string,
+			type: user.type as string,
+			url: user.url as string,
+			avatar: user.avatar as string,
+			label: user.label as string | undefined,
+			github: user.github as string | undefined,
+			twitter: user.twitter as string | undefined,
+			facebook: user.facebook as string | undefined,
+			google: user.google as string | undefined,
+			weibo: user.weibo as string | undefined,
+			qq: user.qq as string | undefined,
+			"2fa": user["2fa"] as string | undefined,
+		});
 	}
 
 	return next();
@@ -131,7 +126,10 @@ export async function verifyJwt(
 		new TextDecoder().decode(base64UrlDecode(payload)),
 	) as JwtPayload;
 
-	if (decoded.exp && decoded.exp < Math.floor(Date.now() / 1000)) {
+	if (
+		decoded.exp !== undefined &&
+		decoded.exp <= Math.floor(Date.now() / 1000)
+	) {
 		return null;
 	}
 

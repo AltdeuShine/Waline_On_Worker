@@ -1,3 +1,4 @@
+import { sessionFetch as fetch } from "../session.js";
 // \0rolldown/runtime.js
 var e = (e, t) => () => (t || (e((t = { exports: {} }).exports, t, t.exports), e = null), t.exports);
 // node_modules/.pnpm/@vue+shared@3.5.44/node_modules/@vue/shared/dist/shared.esm-bundler.js
